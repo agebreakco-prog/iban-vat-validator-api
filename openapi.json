@@ -1,0 +1,380 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "IBAN, BIC & EU VAT Validator",
+  "version": "1.0.0",
+  "description": "Validate IBANs (88 countries: length, BBAN structure, mod-97 checksum and national check digits for 17 countries, bank/branch/account split for 23 European countries, SEPA and EU flags), BIC/SWIFT codes, and EU VAT numbers (27 EU states + XI, GB, CH, NO; official check-digit algorithms for 23). Offline structural validation: very fast, no data stored, no external lookups (does not query VIES or bank directories). POST /batch validates up to 50 values per call. Built with AI assistance (Claude) and reviewed/tested by the author."
+ },
+ "servers": [
+  {
+   "url": "https://euvalid-api.agebreak-co.workers.dev"
+  }
+ ],
+ "paths": {
+  "/iban": {
+   "get": {
+    "operationId": "validateIban",
+    "summary": "Validate an IBAN",
+    "description": "Checks country, length, BBAN structure, ISO 7064 mod-97 checksum and (where available) national check digits. Spaces, dashes and an IBAN prefix are ignored.",
+    "parameters": [
+     {
+      "name": "iban",
+      "in": "query",
+      "required": true,
+      "description": "IBAN to validate, with or without spaces",
+      "schema": {
+       "type": "string",
+       "example": "DE89 3704 0044 0532 0130 00"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "input": "DE89370400440532013000",
+         "valid": true,
+         "iban": "DE89370400440532013000",
+         "iban_formatted": "DE89 3704 0044 0532 0130 00",
+         "country_code": "DE",
+         "country": "Germany",
+         "check_digits": "89",
+         "bban": "370400440532013000",
+         "checksum_valid": true,
+         "national_check_valid": null,
+         "expected_length": 22,
+         "length": 22,
+         "sepa_member": true,
+         "eu_member": true,
+         "bank_code": "37040044",
+         "branch_code": null,
+         "account_number": "0532013000",
+         "errors": []
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Missing parameter"
+     }
+    }
+   }
+  },
+  "/bic": {
+   "get": {
+    "operationId": "validateBic",
+    "summary": "Validate a BIC / SWIFT code",
+    "description": "Checks length (8 or 11), institution code, ISO country code, location and branch code.",
+    "parameters": [
+     {
+      "name": "bic",
+      "in": "query",
+      "required": true,
+      "description": "BIC / SWIFT code",
+      "schema": {
+       "type": "string",
+       "example": "DEUTDEFF500"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "input": "DEUTDEFF500",
+         "valid": true,
+         "bic": "DEUTDEFF500",
+         "bic11": "DEUTDEFF500",
+         "institution_code": "DEUT",
+         "country_code": "DE",
+         "location_code": "FF",
+         "branch_code": "500",
+         "is_primary_office": false,
+         "is_test_bic": false,
+         "errors": []
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Missing parameter"
+     }
+    }
+   }
+  },
+  "/vat": {
+   "get": {
+    "operationId": "validateVat",
+    "summary": "Validate an EU VAT number",
+    "description": "Checks the format and official check digit of a VAT number. Offline check: does not confirm current registration (use VIES for that).",
+    "parameters": [
+     {
+      "name": "vat",
+      "in": "query",
+      "required": true,
+      "description": "VAT number with country prefix (or without prefix when country is given)",
+      "schema": {
+       "type": "string",
+       "example": "EE103049939"
+      }
+     },
+     {
+      "name": "country",
+      "in": "query",
+      "required": false,
+      "description": "Optional 2-letter country code when vat has no prefix (GR and UK accepted)",
+      "schema": {
+       "type": "string",
+       "example": "EE"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "input": "EE103049939",
+         "valid": true,
+         "vat_number": "EE103049939",
+         "country_code": "EE",
+         "country": "Estonia",
+         "number": "103049939",
+         "format_valid": true,
+         "checksum_valid": true,
+         "checksum_supported": true,
+         "eu_member": true,
+         "note": "Offline structural check (format + check digit). It does not confirm the number is currently registered/active; use VIES for that.",
+         "errors": []
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Missing parameter"
+     }
+    }
+   }
+  },
+  "/batch": {
+   "post": {
+    "operationId": "batch",
+    "summary": "Validate up to 50 values in one call",
+    "description": "JSON body with optional arrays iban, bic, vat (max 50 values in total).",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "iban": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "bic": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "vat": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "example": {
+        "iban": [
+         "DE89370400440532013000"
+        ],
+        "bic": [
+         "DEUTDEFF"
+        ],
+        "vat": [
+         "DE136695976",
+         "FR40303265045"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 4,
+         "iban": [
+          {
+           "input": "DE89370400440532013000",
+           "valid": true,
+           "iban": "DE89370400440532013000",
+           "iban_formatted": "DE89 3704 0044 0532 0130 00",
+           "country_code": "DE",
+           "country": "Germany",
+           "check_digits": "89",
+           "bban": "370400440532013000",
+           "checksum_valid": true,
+           "national_check_valid": null,
+           "expected_length": 22,
+           "length": 22,
+           "sepa_member": true,
+           "eu_member": true,
+           "bank_code": "37040044",
+           "branch_code": null,
+           "account_number": "0532013000",
+           "errors": []
+          }
+         ],
+         "bic": [
+          {
+           "input": "DEUTDEFF",
+           "valid": true,
+           "bic": "DEUTDEFF",
+           "bic11": "DEUTDEFFXXX",
+           "institution_code": "DEUT",
+           "country_code": "DE",
+           "location_code": "FF",
+           "branch_code": "XXX",
+           "is_primary_office": true,
+           "is_test_bic": false,
+           "errors": []
+          }
+         ],
+         "vat": [
+          {
+           "input": "DE136695976",
+           "valid": true,
+           "vat_number": "DE136695976",
+           "country_code": "DE",
+           "country": "Germany",
+           "number": "136695976",
+           "format_valid": true,
+           "checksum_valid": true,
+           "checksum_supported": true,
+           "eu_member": true,
+           "note": "Offline structural check (format + check digit). It does not confirm the number is currently registered/active; use VIES for that.",
+           "errors": []
+          },
+          {
+           "input": "FR40303265045",
+           "valid": true,
+           "vat_number": "FR40303265045",
+           "country_code": "FR",
+           "country": "France",
+           "number": "40303265045",
+           "format_valid": true,
+           "checksum_valid": true,
+           "checksum_supported": true,
+           "eu_member": true,
+           "note": "Offline structural check (format + check digit). It does not confirm the number is currently registered/active; use VIES for that.",
+           "errors": []
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Missing parameter"
+     },
+     "413": {
+      "description": "More than 50 values"
+     }
+    }
+   }
+  },
+  "/iban/countries": {
+   "get": {
+    "operationId": "ibanCountries",
+    "summary": "List IBAN countries",
+    "description": "All 88 supported IBAN countries with length, SEPA and EU flags (example truncated).",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 88,
+         "countries": [
+          {
+           "code": "AD",
+           "name": "Andorra",
+           "iban_length": 24,
+           "sepa_member": true,
+           "eu_member": false
+          },
+          {
+           "code": "AE",
+           "name": "United Arab Emirates",
+           "iban_length": 23,
+           "sepa_member": false,
+           "eu_member": false
+          },
+          {
+           "code": "AL",
+           "name": "Albania",
+           "iban_length": 28,
+           "sepa_member": false,
+           "eu_member": false
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/vat/countries": {
+   "get": {
+    "operationId": "vatCountries",
+    "summary": "List VAT countries",
+    "description": "All supported VAT countries with checksum support and a valid example (example truncated).",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 31,
+         "countries": [
+          {
+           "code": "AT",
+           "name": "Austria",
+           "checksum_supported": true,
+           "example": "ATU13585627"
+          },
+          {
+           "code": "BE",
+           "name": "Belgium",
+           "checksum_supported": true,
+           "example": "BE0403170701"
+          },
+          {
+           "code": "BG",
+           "name": "Bulgaria",
+           "checksum_supported": false,
+           "example": "BG175074752"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
